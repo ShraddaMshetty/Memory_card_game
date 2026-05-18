@@ -1,0 +1,330 @@
+import java.awt.*;
+import java.awt.event.*;
+import java.io.*;
+import java.util.*;
+import javax.swing.*;
+import javax.swing.Timer;
+
+public class TwoPlayerMatchCards1 {
+
+    class Card {
+        String cardName;
+        ImageIcon cardImageIcon;
+
+        Card(String cardName, ImageIcon cardImageIcon) {
+            this.cardName = cardName;
+            this.cardImageIcon = cardImageIcon;
+        }
+    }
+
+    String[] cardList = {
+        "darkness", "double", "fairy", "fighting",
+        "fire", "grass", "lightning", "metal",
+        "psychic", "water"
+    };
+
+    int rows = 4;
+    int columns = 5;
+    int cardWidth = 90;
+    int cardHeight = 128;
+    ArrayList<Card> cardSet;
+    ImageIcon cardBackImageIcon;
+    JFrame frame, leaderboardFrame;
+    JPanel textPanel, boardPanel;
+    JLabel textLabel, timerLabel;
+    ArrayList<JButton> board;
+    Timer hideCardTimer, playerTimer;
+    boolean gameReady = true;
+
+    JButton card1Selected = null;
+    JButton card2Selected = null;
+
+    String player1Name, player2Name;
+    int playerTurn = 1;
+    int scorePlayer1 = 0, scorePlayer2 = 0;
+    int errorCount = 0;
+    int timeRemaining = 30; // Time for each player's turn
+
+    public TwoPlayerMatchCards1() {
+        setupCards();
+        shuffleCards();
+        createFrames();
+    }
+
+    private void setupCards() {
+        cardSet = new ArrayList<>();
+        for (String cardName : cardList) {
+            Image cardImg = new ImageIcon(getClass().getResource("./img/" + cardName + ".jpg")).getImage();
+            ImageIcon cardImageIcon = new ImageIcon(cardImg.getScaledInstance(cardWidth, cardHeight, Image.SCALE_SMOOTH));
+            cardSet.add(new Card(cardName, cardImageIcon));
+        }
+        cardSet.addAll(cardSet);
+
+        Image cardBackImg = new ImageIcon(getClass().getResource("./img/back.jpg")).getImage();
+        cardBackImageIcon = new ImageIcon(cardBackImg.getScaledInstance(cardWidth, cardHeight, Image.SCALE_SMOOTH));
+    }
+
+    private void shuffleCards() {
+        Collections.shuffle(cardSet);
+    }
+
+    private void createFrames() {
+        JFrame nameFrame = new JFrame("Match Cards");
+        nameFrame.setSize(columns * cardWidth, rows * cardHeight + 100);
+        nameFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        nameFrame.setLocationRelativeTo(null);
+
+        JPanel namePanel = new JPanel();
+        namePanel.setLayout(new GridLayout(5, 1, 10, 10));
+
+        JLabel player1Label = new JLabel("Player 1 Name:");
+        JTextField player1Field = new JTextField();
+        JLabel player2Label = new JLabel("Player 2 Name:");
+        JTextField player2Field = new JTextField();
+        JButton startGameButton = new JButton("Start Game");
+
+        namePanel.add(player1Label);
+        namePanel.add(player1Field);
+        namePanel.add(player2Label);
+        namePanel.add(player2Field);
+        namePanel.add(startGameButton);
+
+        startGameButton.addActionListener(e -> {
+            player1Name = player1Field.getText().trim();
+            player2Name = player2Field.getText().trim();
+
+            if (!player1Name.matches("[a-zA-Z ]+") || !player2Name.matches("[a-zA-Z ]+")) {
+                JOptionPane.showMessageDialog(nameFrame, "Names can only contain letters and spaces!", "Error", JOptionPane.ERROR_MESSAGE);
+                return;
+            }
+            if (player1Name.isEmpty() || player2Name.isEmpty()) {
+                JOptionPane.showMessageDialog(nameFrame, "Both player names are required!", "Error", JOptionPane.ERROR_MESSAGE);
+            } else {
+                nameFrame.dispose();
+                createGameFrame();
+            }
+        });
+
+        nameFrame.setContentPane(namePanel);
+        nameFrame.setVisible(true);
+    }
+
+    private void createGameFrame() {
+        frame = new JFrame("Match Cards");
+        frame.setLayout(new BorderLayout());
+        frame.setSize(columns * cardWidth, rows * cardHeight + 150);
+        frame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        frame.setLocationRelativeTo(null);
+
+        textPanel = new JPanel();
+        textPanel.setLayout(new GridLayout(2, 1));
+        textLabel = new JLabel("Player: " + player1Name + " | Errors: 0 | Score: 0");
+        timerLabel = new JLabel("Time Remaining: " + timeRemaining + " seconds");
+        textPanel.add(textLabel);
+        textPanel.add(timerLabel);
+
+        boardPanel = new JPanel(new GridLayout(rows, columns));
+        board = new ArrayList<>();
+        for (int i = 0; i < cardSet.size(); i++) {
+            JButton tile = new JButton();
+            tile.setIcon(cardBackImageIcon);
+            tile.setPreferredSize(new Dimension(cardWidth, cardHeight));
+            tile.setFocusable(false);
+            int index = i;
+            tile.addActionListener(e -> handleCardClick(index, tile));
+            board.add(tile);
+            boardPanel.add(tile);
+        }
+
+        frame.add(textPanel, BorderLayout.NORTH);
+        frame.add(boardPanel, BorderLayout.CENTER);
+        frame.setVisible(true);
+
+        hideCardTimer = new Timer(1500, e -> hideCards());
+        hideCardTimer.setRepeats(false);
+
+        startPlayerTimer();
+    }
+
+    private void startPlayerTimer() {
+        if (playerTimer != null) {
+            playerTimer.stop();
+        }
+
+        timeRemaining = 20;
+        timerLabel.setText("Time Remaining: " + timeRemaining + " seconds");
+        playerTimer = new Timer(1000, e -> {
+            timeRemaining--;
+            timerLabel.setText("Time Remaining: " + timeRemaining + " seconds");
+
+            if (timeRemaining <= 0) {
+                playerTimer.stop();
+                JOptionPane.showMessageDialog(frame, "Time's up! Switching turn...");
+                if (playerTurn == 1) {
+                    startPlayer2Turn();
+                } else {
+                    showWinner();
+                }
+            }
+        });
+        playerTimer.start();
+    }
+
+    private void handleCardClick(int index, JButton tile) {
+        if (!gameReady || tile.getIcon() != cardBackImageIcon) return;
+
+        tile.setIcon(cardSet.get(index).cardImageIcon);
+
+        if (card1Selected == null) {
+            card1Selected = tile;
+        } else if (card2Selected == null) {
+            card2Selected = tile;
+
+            int index1 = board.indexOf(card1Selected);
+            int index2 = board.indexOf(card2Selected);
+
+            if (!cardSet.get(index1).cardName.equals(cardSet.get(index2).cardName)) {
+                errorCount++;
+                updateStatus();
+                hideCardTimer.start();
+            } else {
+                if (playerTurn == 1) scorePlayer1 += 10;
+                else scorePlayer2 += 10;
+                card1Selected = null;
+                card2Selected = null;
+                updateStatus();
+            }
+
+            if (errorCount >= 10 || allCardsMatched()) {
+                if (playerTurn == 1) {
+                    startPlayer2Turn();
+                } else {
+                    showWinner();
+                }
+            }
+        }
+    }
+
+    private void updateStatus() {
+        if (playerTurn == 1) {
+            textLabel.setText("Player: " + player1Name + " | Errors: " + errorCount + " | Score: " + scorePlayer1);
+        } else {
+            textLabel.setText("Player: " + player2Name + " | Errors: " + errorCount + " | Score: " + scorePlayer2);
+        }
+    }
+
+    private void startPlayer2Turn() {
+        shuffleCards();
+        JOptionPane.showMessageDialog(frame, player1Name + "'s turn is over. Now it's " + player2Name + "'s turn!");
+        errorCount = 0;
+        playerTurn = 2;
+        card1Selected = null;
+        card2Selected = null;
+        for (JButton tile : board) {
+            tile.setIcon(cardBackImageIcon);
+        }
+        updateStatus();
+        startPlayerTimer();
+    }
+
+    private void hideCards() {
+        if (card1Selected != null && card2Selected != null) {
+            card1Selected.setIcon(cardBackImageIcon);
+            card2Selected.setIcon(cardBackImageIcon);
+            card1Selected = null;
+            card2Selected = null;
+        }
+    }
+
+    private boolean allCardsMatched() {
+        return board.stream().allMatch(tile -> tile.getIcon() != cardBackImageIcon);
+    }
+
+    private void showWinner() {
+        if (playerTimer != null) {
+            playerTimer.stop();
+        }
+
+        saveScoresToFile();
+
+        frame.dispose();
+        leaderboardFrame = new JFrame("Leaderboard");
+        leaderboardFrame.setSize(columns * cardWidth, rows * cardHeight + 100);
+        leaderboardFrame.setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
+        leaderboardFrame.setLayout(new BorderLayout());
+
+        JPanel backgroundPanel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                super.paintComponent(g);
+                Image backgroundImage = new ImageIcon(getClass().getResource("/img/leaderboard_background.jpg")).getImage();
+                g.drawImage(backgroundImage, 0, 0, getWidth(), getHeight(), this);
+            }
+        };
+        backgroundPanel.setLayout(new BorderLayout());
+        leaderboardFrame.add(backgroundPanel);
+
+        String winnerMessage;
+        if (scorePlayer1 > scorePlayer2) {
+            winnerMessage = player1Name + " wins with " + scorePlayer1 + " points!";
+        } else if (scorePlayer2 > scorePlayer1) {
+            winnerMessage = player2Name + " wins with " + scorePlayer2 + " points!";
+        } else {
+            winnerMessage = "It's a tie! Both players scored " + scorePlayer1 + " points!";
+        }
+
+        JLabel winnerLabel = new JLabel(winnerMessage, SwingConstants.CENTER);
+        winnerLabel.setFont(new Font("Arial", Font.BOLD, 24));
+        winnerLabel.setForeground(Color.WHITE);
+        backgroundPanel.add(winnerLabel, BorderLayout.CENTER);
+
+        JButton restartButton = new JButton("Restart Game");
+        restartButton.setFont(new Font("Arial", Font.BOLD, 16));
+        restartButton.setBackground(Color.GREEN);
+        restartButton.addActionListener(e -> restartGame());
+
+        JPanel restartPanel = new JPanel();
+        restartPanel.add(restartButton);
+        backgroundPanel.add(restartPanel, BorderLayout.SOUTH);
+
+        leaderboardFrame.setVisible(true);
+    }
+
+    private void restartGame() {
+        leaderboardFrame.dispose();
+        player1Name = "";
+        player2Name = "";
+        scorePlayer1 = 0;
+        scorePlayer2 = 0;
+        errorCount = 0;
+        playerTurn = 1;
+        createFrames();
+    }
+
+    private void saveScoresToFile() {
+        try (BufferedWriter writer = new BufferedWriter(new FileWriter("leaderboard1.txt", true))) {
+            writer.write("Game Result:");
+            writer.newLine();
+            writer.write(player1Name + ": " + scorePlayer1 + " points");
+            writer.newLine();
+            writer.write(player2Name + ": " + scorePlayer2 + " points");
+            writer.newLine();
+            if (scorePlayer1 > scorePlayer2) {
+                writer.write("Winner: " + player1Name);
+            } else if (scorePlayer2 > scorePlayer1) {
+                writer.write("Winner: " + player2Name);
+            } else {
+                writer.write("Result: It's a tie!");
+            }
+            writer.newLine();
+            writer.write("-----");
+            writer.newLine();
+        } catch (IOException e) {
+            e.printStackTrace();
+        }
+    }
+
+    public static void main(String[] args) {
+        SwingUtilities.invokeLater(TwoPlayerMatchCards1::new);
+    }
+}
